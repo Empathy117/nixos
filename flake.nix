@@ -3,7 +3,8 @@
   description = "My NixOS configuration";
 
   inputs = {
-    nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+    # Keep Nixpkgs on 26.11 until Home Manager and Nixvim support 27.05.
+    nixpkgs.url = "github:NixOS/nixpkgs/0bb2eedc20e4739f29e8045034f2828ad7054f8f";
 
     nur = {
       url = "github:nix-community/NUR";
@@ -54,7 +55,7 @@
       inherit (nixpkgs) lib;
       overlays = [
         nur.overlays.default
-        (final: prev: {
+        (_final: prev: {
           direnv =
             if prev.stdenv.hostPlatform.isDarwin then
               prev.direnv.overrideAttrs (_: {
@@ -68,7 +69,7 @@
             ];
           });
           pythonPackagesExtensions = prev.pythonPackagesExtensions ++ [
-            (python-final: python-prev: {
+            (_python-final: python-prev: {
               python-lsp-server = python-prev.python-lsp-server.overridePythonAttrs (_: {
                 doCheck = false;
               });
@@ -94,7 +95,7 @@
         (final: _prev: {
           pi-coding-agent = final.callPackage ./pkgs/pi-coding-agent { };
         })
-        (final: prev: {
+        (_final: prev: {
           yaziPlugins = prev.yaziPlugins // {
             githead = prev.yaziPlugins.mkYaziPlugin {
               pname = "githead.yazi";
@@ -172,6 +173,65 @@
           ./hosts/macbook-pro
         ];
       };
+
+      devShells = forAllSystems (
+        system:
+        let
+          pkgsDev = mkPkgs system;
+        in
+        {
+          default = pkgsDev.mkShell {
+            packages = with pkgsDev; [
+              nixfmt
+              statix
+              deadnix
+            ];
+          };
+
+          python = pkgsDev.mkShell {
+            packages = with pkgsDev; [
+              python3
+              uv
+              ruff
+              pyright
+            ];
+          };
+
+          node = pkgsDev.mkShell {
+            packages = with pkgsDev; [
+              nodejs
+              pnpm
+              typescript
+            ];
+          };
+
+          rust = pkgsDev.mkShell {
+            packages = with pkgsDev; [
+              rustc
+              cargo
+              clippy
+              rustfmt
+              rust-analyzer
+            ];
+          };
+
+          go = pkgsDev.mkShell {
+            packages = with pkgsDev; [
+              go
+              gopls
+            ];
+          };
+
+          cpp = pkgsDev.mkShell {
+            packages = with pkgsDev; [
+              cmake
+              ninja
+              pkg-config
+              clang-tools
+            ];
+          };
+        }
+      );
 
       checks = forAllSystems (
         system:

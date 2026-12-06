@@ -343,5 +343,6 @@ in
     pkgs.yt-dlp-light
     pkgs.ffmpeg
     pkgs.deno
+    (pkgs.writeShellScriptBin "nix-clean" (builtins.readFile ../../scripts/nix-clean.sh))
   ];
 }
