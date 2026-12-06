@@ -49,6 +49,15 @@ let
     ];
   };
 
+  libreoffice = pkgs.libreoffice-bin.overrideAttrs (old: {
+    postInstall = (old.postInstall or "") + ''
+      cat > "$out/bin/soffice" <<EOF
+      #!${pkgs.runtimeShell}
+      exec "$out/Applications/LibreOffice.app/Contents/MacOS/soffice" "\$@"
+      EOF
+    '';
+  });
+
   optionalOn = pkg: lib.optional (lib.meta.availableOn pkgs.stdenv.hostPlatform pkg) pkg;
 
   nixpkgsApps = lib.concatMap optionalOn [
@@ -58,6 +67,7 @@ let
     pkgs.raycast
     pkgs.iina
     pkgs.dbeaver-bin
+    libreoffice
   ];
 
   customApps = [

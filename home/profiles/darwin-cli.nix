@@ -4,6 +4,23 @@
   ...
 }:
 let
+  pptxNodeModules = pkgs.importNpmLock.buildNodeModules {
+    npmRoot = ../../pkgs/pptxgenjs;
+    nodejs = config.programs.nodejs.package;
+  };
+  pptPython = pkgs.python314.withPackages (
+    ps: with ps; [
+      python-pptx
+      lxml
+      markitdown
+      pypdfium2
+      pdf2image
+      pillow
+      matplotlib
+      plotly
+    ]
+  );
+
   ghosttyConfig = ''
     theme = "light:Catppuccin Latte,dark:Catppuccin Mocha"
 
@@ -51,11 +68,15 @@ in
   targets.darwin.linkApps.enable = false;
 
   home.packages = [
+    pptPython
+    pkgs.poppler-utils
     pkgs.pi-coding-agent
     # GNU coreutils：macOS 不自带 timeout，后台任务需要它来限时
     # （unprefixed，会在 PATH 里优先于 /usr/bin 的 BSD 版本）
     pkgs.coreutils
   ];
+
+  home.sessionVariables.NODE_PATH = "${pptxNodeModules}/node_modules";
 
   home.sessionPath = [
     "/etc/profiles/per-user/${config.home.username}/bin"

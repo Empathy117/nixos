@@ -1,5 +1,7 @@
 # Shared Home Manager profile for Linux/WSL user environments.
-_: {
+{ pkgs, ... }:
+{
+  home.packages = [ pkgs.python314 ];
   home.stateVersion = "25.11";
 
   imports = [
