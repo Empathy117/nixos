@@ -98,76 +98,80 @@ in
           .${cfg.packageManager};
       in
       {
-        home.packages = [
-          cfg.package
-        ]
-        ++ lib.optional (cfg.packageManager == "pnpm") pkgs.pnpm
-        ++ lib.optional (cfg.packageManager == "yarn") pkgs.yarn
-        ++ lib.optional (cfg.packageManager == "bun") pkgs.bun
-        # 按需包：使用 npx/pnpx 包装器
-        ++ (map (
-          pkg:
-          pkgs.writeShellScriptBin pkg ''
-            exec ${packageManagerBin} ${pkg} "$@"
-          ''
-        ) cfg.globalPackages)
-        ++ (map (
-          pkg:
-          pkgs.writeShellScriptBin pkg.name ''
-            exec ${packageManagerBin} ${lib.escapeShellArg pkg.package} "$@"
-          ''
-        ) cfg.globalPackageBins)
-        # 真正安装的包：从 nixpkgs 获取或构建
-        ++ (map (
-          pkg:
-          let
-            resolvedPkg = lib.attrByPath [ pkg ] null pkgs;
-          in
-          if resolvedPkg != null && lib.isDerivation resolvedPkg then
-            resolvedPkg
-          else
-            # 如果 nixpkgs 里没有，创建一个简单的全局安装
-            pkgs.runCommand "npm-${pkg}" { buildInputs = [ cfg.package ]; } ''
-              mkdir -p $out
-              export HOME=$TMPDIR
-              ${packageManagerBin} install -g --prefix $out ${pkg}
+        home = {
+          packages = [
+            cfg.package
+          ]
+          ++ lib.optional (cfg.packageManager == "pnpm") pkgs.pnpm
+          ++ lib.optional (cfg.packageManager == "yarn") pkgs.yarn
+          ++ lib.optional (cfg.packageManager == "bun") pkgs.bun
+          # 按需包：使用 npx/pnpx 包装器
+          ++ (map (
+            pkg:
+            pkgs.writeShellScriptBin pkg ''
+              exec ${packageManagerBin} ${pkg} "$@"
             ''
-        ) cfg.installedPackages);
+          ) cfg.globalPackages)
+          ++ (map (
+            pkg:
+            pkgs.writeShellScriptBin pkg.name ''
+              exec ${packageManagerBin} ${lib.escapeShellArg pkg.package} "$@"
+            ''
+          ) cfg.globalPackageBins)
+          # 真正安装的包：从 nixpkgs 获取或构建
+          ++ (map (
+            pkg:
+            let
+              resolvedPkg = lib.attrByPath [ pkg ] null pkgs;
+            in
+            if resolvedPkg != null && lib.isDerivation resolvedPkg then
+              resolvedPkg
+            else
+              # 如果 nixpkgs 里没有，创建一个简单的全局安装
+              pkgs.runCommand "npm-${pkg}" { buildInputs = [ cfg.package ]; } ''
+                mkdir -p $out
+                export HOME=$TMPDIR
+                ${packageManagerBin} install -g --prefix $out ${pkg}
+              ''
+          ) cfg.installedPackages);
 
-        home.sessionVariables = {
-          # npm 全局安装路径
-          NPM_CONFIG_PREFIX = "${config.home.homeDirectory}/.npm-global";
-          # pnpm 配置
-          PNPM_HOME = "${config.home.homeDirectory}/.local/share/pnpm";
+          sessionVariables = {
+            # npm 全局安装路径
+            NPM_CONFIG_PREFIX = "${config.home.homeDirectory}/.npm-global";
+            # pnpm 配置
+            PNPM_HOME = "${config.home.homeDirectory}/.local/share/pnpm";
+          };
+
+          sessionPath = [
+            "${config.home.homeDirectory}/.npm-global/bin"
+            "${config.home.homeDirectory}/.local/share/pnpm"
+          ];
+
+          file = {
+            # npm 配置
+            ".npmrc" = lib.mkIf (cfg.packageManager == "npm") {
+              text = ''
+                prefix=${config.home.homeDirectory}/.npm-global
+              '';
+            };
+
+            # pnpm 配置
+            ".config/pnpm/rc" = lib.mkIf (cfg.packageManager == "pnpm") {
+              text = ''
+                store-dir=${config.home.homeDirectory}/.local/share/pnpm/store
+              '';
+            };
+          };
+
+          # 启用 corepack
+          activation.enableCorepack = lib.mkIf cfg.enableCorepack (
+            lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+              if [ -f "${cfg.package}/bin/corepack" ]; then
+                $DRY_RUN_CMD ${cfg.package}/bin/corepack enable 2>/dev/null || true
+                fi
+            ''
+          );
         };
-
-        home.sessionPath = [
-          "${config.home.homeDirectory}/.npm-global/bin"
-          "${config.home.homeDirectory}/.local/share/pnpm"
-        ];
-
-        # npm 配置
-        home.file.".npmrc" = lib.mkIf (cfg.packageManager == "npm") {
-          text = ''
-            prefix=${config.home.homeDirectory}/.npm-global
-          '';
-        };
-
-        # pnpm 配置
-        home.file.".config/pnpm/rc" = lib.mkIf (cfg.packageManager == "pnpm") {
-          text = ''
-            store-dir=${config.home.homeDirectory}/.local/share/pnpm/store
-          '';
-        };
-
-        # 启用 corepack
-        home.activation.enableCorepack = lib.mkIf cfg.enableCorepack (
-          lib.hm.dag.entryAfter [ "writeBoundary" ] ''
-            if [ -f "${cfg.package}/bin/corepack" ]; then
-              $DRY_RUN_CMD ${cfg.package}/bin/corepack enable 2>/dev/null || true
-              fi
-          ''
-        );
       }
     ))
   ];

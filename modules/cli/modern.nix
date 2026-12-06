@@ -23,318 +23,320 @@ in
 {
   manual.manpages.enable = false;
 
-  programs.fish = {
-    enable = true;
+  programs = {
+    fish = {
+      enable = true;
 
-    interactiveShellInit = ''
-      if test (ulimit -n) -lt 8192
-        ulimit -n 8192
-      end
-
-      set -g fish_greeting
-
-      set -gx EDITOR vim
-      set -gx VISUAL vim
-
-      function setproxy
-        set -l host 127.0.0.1
-        set -l port 7897
-        if test (count $argv) -ge 1
-          set host $argv[1]
+      interactiveShellInit = ''
+        if test (ulimit -n) -lt 8192
+          ulimit -n 8192
         end
-        if test (count $argv) -ge 2
-          set port $argv[2]
-        end
-        set -gx http_proxy "http://$host:$port"
-        set -gx https_proxy "http://$host:$port"
-        set -gx all_proxy "socks5://$host:$port"
-        set -gx HTTP_PROXY $http_proxy
-        set -gx HTTPS_PROXY $https_proxy
-        set -gx ALL_PROXY $all_proxy
-        echo "Proxy set to $host:$port"
-      end
 
-      function unsetproxy
-        set -e http_proxy https_proxy all_proxy HTTP_PROXY HTTPS_PROXY ALL_PROXY
-        echo "Proxy variables cleared"
-      end
+        set -g fish_greeting
 
-      if not set -q fish_color_command
-        if type -q defaults
-          if test (defaults read -g AppleInterfaceStyle 2>/dev/null) = "Dark"
-            fish_config theme choose "ayu Mirage"
-          else
-            fish_config theme choose "Snow Day"
+        set -gx EDITOR vim
+        set -gx VISUAL vim
+
+        function setproxy
+          set -l host 127.0.0.1
+          set -l port 7897
+          if test (count $argv) -ge 1
+            set host $argv[1]
           end
-        else
-          fish_config theme choose "ayu Mirage"
+          if test (count $argv) -ge 2
+            set port $argv[2]
+          end
+          set -gx http_proxy "http://$host:$port"
+          set -gx https_proxy "http://$host:$port"
+          set -gx all_proxy "socks5://$host:$port"
+          set -gx HTTP_PROXY $http_proxy
+          set -gx HTTPS_PROXY $https_proxy
+          set -gx ALL_PROXY $all_proxy
+          echo "Proxy set to $host:$port"
         end
-      end
-    '';
 
-    shellAliases = {
-      cat = "bat --paging=never";
-    };
-  };
+        function unsetproxy
+          set -e http_proxy https_proxy all_proxy HTTP_PROXY HTTPS_PROXY ALL_PROXY
+          echo "Proxy variables cleared"
+        end
 
-  programs.starship = {
-    enable = true;
-    enableFishIntegration = true;
-    enableZshIntegration = true;
+        if not set -q fish_color_command
+          if type -q defaults
+            if test (defaults read -g AppleInterfaceStyle 2>/dev/null) = "Dark"
+              fish_config theme choose "ayu Mirage"
+            else
+              fish_config theme choose "Snow Day"
+            end
+          else
+            fish_config theme choose "ayu Mirage"
+          end
+        end
+      '';
 
-    settings = {
-      add_newline = false;
-
-      format = "$directory$git_branch$git_status$nix_shell$cmd_duration$line_break$character";
-
-      character = {
-        success_symbol = "[❯](green)";
-        error_symbol = "[❯](red)";
-      };
-
-      directory = {
-        truncation_length = 3;
-        truncation_symbol = "…/";
-        style = "bold blue";
-      };
-
-      git_branch = {
-        symbol = " ";
-        style = "bold purple";
-      };
-
-      nix_shell = {
-        symbol = " ";
-        format = "[$symbol$state]($style) ";
-        style = "bold cyan";
-      };
-
-      cmd_duration = {
-        min_time = 500;
-        format = "[$duration]($style) ";
-        style = "yellow";
+      shellAliases = {
+        cat = "bat --paging=never";
       };
     };
-  };
 
-  programs.bat = {
-    enable = true;
-    config = {
-      pager = "less -FR";
-      theme = "TwoDark";
-    };
-  };
+    starship = {
+      enable = true;
+      enableFishIntegration = true;
+      enableZshIntegration = true;
 
-  programs.eza = {
-    enable = true;
-    git = true;
-    icons = "auto";
-    extraOptions = [
-      "--group-directories-first"
-      "--header"
-    ];
-  };
+      settings = {
+        add_newline = false;
 
-  programs.zoxide = {
-    enable = true;
-    enableFishIntegration = true;
-    enableZshIntegration = true;
-  };
+        format = "$directory$git_branch$git_status$nix_shell$cmd_duration$line_break$character";
 
-  programs.fd = {
-    enable = true;
-    hidden = true;
-    ignores = [
-      ".git/"
-      "node_modules/"
-      "target/"
-    ];
-  };
+        character = {
+          success_symbol = "[❯](green)";
+          error_symbol = "[❯](red)";
+        };
 
-  programs.fzf = {
-    enable = true;
-    enableFishIntegration = true;
-    enableZshIntegration = true;
+        directory = {
+          truncation_length = 3;
+          truncation_symbol = "…/";
+          style = "bold blue";
+        };
 
-    defaultCommand = "fd --type f --hidden --follow --exclude .git";
-    fileWidget.command = "fd --type f --hidden --follow --exclude .git";
-    changeDirWidget.command = "fd --type d --hidden --follow --exclude .git";
-    historyWidget.command = "";
+        git_branch = {
+          symbol = " ";
+          style = "bold purple";
+        };
 
-    defaultOptions = [
-      "--height 40%"
-      "--layout=reverse"
-      "--border"
-    ];
+        nix_shell = {
+          symbol = " ";
+          format = "[$symbol$state]($style) ";
+          style = "bold cyan";
+        };
 
-    fileWidget.options = [
-      "--preview 'bat --style=numbers --color=always --line-range :200 {}'"
-    ];
-
-    changeDirWidget.options = [
-      "--preview 'eza --tree --level=2 --color=always --icons {} | head -200'"
-    ];
-  };
-
-  programs.atuin = {
-    enable = true;
-    package = atuinPkg;
-    enableFishIntegration = true;
-    enableZshIntegration = true;
-  };
-
-  programs.yazi = {
-    enable = true;
-    enableFishIntegration = true;
-    shellWrapperName = "y";
-    settings = {
-      manager = {
-        ratio = [
-          1
-          4
-          3
-        ];
-        sort_by = "modified";
-        sort_reverse = true;
-        sort_dir_first = true;
-        show_hidden = false;
-        show_symlink = true;
-        linemode = "git";
-        scrolloff = 2;
-      };
-      preview = {
-        max_width = 1200;
-        max_height = 900;
-      };
-      plugin = {
-        prepend_fetchers = [
-          {
-            id = "git";
-            url = "*";
-            run = "git";
-          }
-          {
-            id = "git";
-            url = "*/";
-            run = "git";
-          }
-        ];
+        cmd_duration = {
+          min_time = 500;
+          format = "[$duration]($style) ";
+          style = "yellow";
+        };
       };
     };
-    keymap = {
-      mgr.prepend_keymap = [
-        {
-          on = [
-            "g"
-            "l"
-          ];
-          run = "shell --block -- lazygit";
-          desc = "Lazygit";
-        }
-        {
-          on = [
-            "R"
-            "p"
-            "p"
-          ];
-          run = "plugin sudo -- paste";
-          desc = "Sudo paste";
-        }
-        {
-          on = [
-            "R"
-            "P"
-          ];
-          run = "plugin sudo -- paste --force";
-          desc = "Sudo paste (force)";
-        }
-        {
-          on = [
-            "R"
-            "r"
-          ];
-          run = "plugin sudo -- rename";
-          desc = "Sudo rename";
-        }
-        {
-          on = [
-            "R"
-            "p"
-            "l"
-          ];
-          run = "plugin sudo -- link";
-          desc = "Sudo link";
-        }
-        {
-          on = [
-            "R"
-            "p"
-            "r"
-          ];
-          run = "plugin sudo -- link --relative";
-          desc = "Sudo link (relative)";
-        }
-        {
-          on = [
-            "R"
-            "p"
-            "L"
-          ];
-          run = "plugin sudo -- hardlink";
-          desc = "Sudo hardlink";
-        }
-        {
-          on = [
-            "R"
-            "a"
-          ];
-          run = "plugin sudo -- create";
-          desc = "Sudo create";
-        }
-        {
-          on = [
-            "R"
-            "d"
-          ];
-          run = "plugin sudo -- remove";
-          desc = "Sudo trash";
-        }
-        {
-          on = [
-            "R"
-            "D"
-          ];
-          run = "plugin sudo -- remove --permanently";
-          desc = "Sudo delete";
-        }
-        {
-          on = [
-            "R"
-            "m"
-          ];
-          run = "plugin sudo -- chmod";
-          desc = "Sudo chmod";
-        }
+
+    bat = {
+      enable = true;
+      config = {
+        pager = "less -FR";
+        theme = "TwoDark";
+      };
+    };
+
+    eza = {
+      enable = true;
+      git = true;
+      icons = "auto";
+      extraOptions = [
+        "--group-directories-first"
+        "--header"
       ];
     };
-    plugins = {
-      git = pkgs.yaziPlugins.git;
-      "full-border" = pkgs.yaziPlugins."full-border";
-      githead = pkgs.yaziPlugins.githead;
-      sudo = pkgs.yaziPlugins.sudo;
-    };
-    initLua = ''
-      require("full-border"):setup()
-      require("git"):setup()
-      require("githead"):setup()
-    '';
-  };
 
-  programs.direnv = {
-    enable = true;
-    silent = true;
-    nix-direnv.enable = true;
-    enableZshIntegration = true;
+    zoxide = {
+      enable = true;
+      enableFishIntegration = true;
+      enableZshIntegration = true;
+    };
+
+    fd = {
+      enable = true;
+      hidden = true;
+      ignores = [
+        ".git/"
+        "node_modules/"
+        "target/"
+      ];
+    };
+
+    fzf = {
+      enable = true;
+      enableFishIntegration = true;
+      enableZshIntegration = true;
+
+      defaultCommand = "fd --type f --hidden --follow --exclude .git";
+      fileWidget.command = "fd --type f --hidden --follow --exclude .git";
+      changeDirWidget.command = "fd --type d --hidden --follow --exclude .git";
+      historyWidget.command = "";
+
+      defaultOptions = [
+        "--height 40%"
+        "--layout=reverse"
+        "--border"
+      ];
+
+      fileWidget.options = [
+        "--preview 'bat --style=numbers --color=always --line-range :200 {}'"
+      ];
+
+      changeDirWidget.options = [
+        "--preview 'eza --tree --level=2 --color=always --icons {} | head -200'"
+      ];
+    };
+
+    atuin = {
+      enable = true;
+      package = atuinPkg;
+      enableFishIntegration = true;
+      enableZshIntegration = true;
+    };
+
+    yazi = {
+      enable = true;
+      enableFishIntegration = true;
+      shellWrapperName = "y";
+      settings = {
+        manager = {
+          ratio = [
+            1
+            4
+            3
+          ];
+          sort_by = "modified";
+          sort_reverse = true;
+          sort_dir_first = true;
+          show_hidden = false;
+          show_symlink = true;
+          linemode = "git";
+          scrolloff = 2;
+        };
+        preview = {
+          max_width = 1200;
+          max_height = 900;
+        };
+        plugin = {
+          prepend_fetchers = [
+            {
+              id = "git";
+              url = "*";
+              run = "git";
+            }
+            {
+              id = "git";
+              url = "*/";
+              run = "git";
+            }
+          ];
+        };
+      };
+      keymap = {
+        mgr.prepend_keymap = [
+          {
+            on = [
+              "g"
+              "l"
+            ];
+            run = "shell --block -- lazygit";
+            desc = "Lazygit";
+          }
+          {
+            on = [
+              "R"
+              "p"
+              "p"
+            ];
+            run = "plugin sudo -- paste";
+            desc = "Sudo paste";
+          }
+          {
+            on = [
+              "R"
+              "P"
+            ];
+            run = "plugin sudo -- paste --force";
+            desc = "Sudo paste (force)";
+          }
+          {
+            on = [
+              "R"
+              "r"
+            ];
+            run = "plugin sudo -- rename";
+            desc = "Sudo rename";
+          }
+          {
+            on = [
+              "R"
+              "p"
+              "l"
+            ];
+            run = "plugin sudo -- link";
+            desc = "Sudo link";
+          }
+          {
+            on = [
+              "R"
+              "p"
+              "r"
+            ];
+            run = "plugin sudo -- link --relative";
+            desc = "Sudo link (relative)";
+          }
+          {
+            on = [
+              "R"
+              "p"
+              "L"
+            ];
+            run = "plugin sudo -- hardlink";
+            desc = "Sudo hardlink";
+          }
+          {
+            on = [
+              "R"
+              "a"
+            ];
+            run = "plugin sudo -- create";
+            desc = "Sudo create";
+          }
+          {
+            on = [
+              "R"
+              "d"
+            ];
+            run = "plugin sudo -- remove";
+            desc = "Sudo trash";
+          }
+          {
+            on = [
+              "R"
+              "D"
+            ];
+            run = "plugin sudo -- remove --permanently";
+            desc = "Sudo delete";
+          }
+          {
+            on = [
+              "R"
+              "m"
+            ];
+            run = "plugin sudo -- chmod";
+            desc = "Sudo chmod";
+          }
+        ];
+      };
+      plugins = {
+        git = pkgs.yaziPlugins.git;
+        "full-border" = pkgs.yaziPlugins."full-border";
+        githead = pkgs.yaziPlugins.githead;
+        sudo = pkgs.yaziPlugins.sudo;
+      };
+      initLua = ''
+        require("full-border"):setup()
+        require("git"):setup()
+        require("githead"):setup()
+      '';
+    };
+
+    direnv = {
+      enable = true;
+      silent = true;
+      nix-direnv.enable = true;
+      enableZshIntegration = true;
+    };
   };
 
   home.packages = [

@@ -6,30 +6,29 @@
 }:
 let
   opencodeBase =
-    if pkgs ? opencode then
-      pkgs.opencode
-    else if inputs ? opencode then
-      inputs.opencode.packages.${pkgs.stdenv.hostPlatform.system}.default
-    else
-      throw "opencode package is not available in pkgs or inputs";
-  localMcp =
-    lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
-      playwright = {
-        type = "local";
-        enabled = true;
-        timeout = 30000;
-        command = [
-          "${pkgs.nodejs}/bin/npx"
-          "-y"
-          "@playwright/mcp@latest"
-          "--browser"
-          "chrome"
-          "--executable-path"
-          "/run/current-system/sw/bin/google-chrome"
-          "--headless"
-        ];
-      };
+    pkgs.opencode or (
+      if inputs ? opencode then
+        inputs.opencode.packages.${pkgs.stdenv.hostPlatform.system}.default
+      else
+        throw "opencode package is not available in pkgs or inputs"
+    );
+  localMcp = lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
+    playwright = {
+      type = "local";
+      enabled = true;
+      timeout = 30000;
+      command = [
+        "${pkgs.nodejs}/bin/npx"
+        "-y"
+        "@playwright/mcp@latest"
+        "--browser"
+        "chrome"
+        "--executable-path"
+        "/run/current-system/sw/bin/google-chrome"
+        "--headless"
+      ];
     };
+  };
 in
 {
   programs.opencode = {
@@ -73,7 +72,8 @@ in
           enabled = true;
           oauth = false;
         };
-      } // localMcp;
+      }
+      // localMcp;
     };
     oh-my-opencode = {
       enable = true;

@@ -61,32 +61,35 @@ let
 
 in
 {
-  home.username = "empathy";
-  home.homeDirectory = "/Users/empathy";
-  home.stateVersion = "25.11";
+  home = {
+    username = "empathy";
+    homeDirectory = "/Users/empathy";
+    stateVersion = "25.11";
+
+    packages = [
+      pptPython
+      pkgs.poppler-utils
+      pkgs.pi-coding-agent
+      # GNU coreutils：macOS 不自带 timeout，后台任务需要它来限时
+      # （unprefixed，会在 PATH 里优先于 /usr/bin 的 BSD 版本）
+      pkgs.coreutils
+    ];
+
+    sessionVariables.NODE_PATH = "${pptxNodeModules}/node_modules";
+
+    sessionPath = [
+      "/etc/profiles/per-user/${config.home.username}/bin"
+    ];
+
+    file."Library/Application Support/com.mitchellh.ghostty/config" = {
+      text = ghosttyConfig;
+      force = true;
+    };
+  };
 
   targets.darwin.linkApps.enable = false;
 
-  home.packages = [
-    pptPython
-    pkgs.poppler-utils
-    pkgs.pi-coding-agent
-    # GNU coreutils：macOS 不自带 timeout，后台任务需要它来限时
-    # （unprefixed，会在 PATH 里优先于 /usr/bin 的 BSD 版本）
-    pkgs.coreutils
-  ];
-
-  home.sessionVariables.NODE_PATH = "${pptxNodeModules}/node_modules";
-
-  home.sessionPath = [
-    "/etc/profiles/per-user/${config.home.username}/bin"
-  ];
-
   xdg.configFile."ghostty/config".text = ghosttyConfig;
-  home.file."Library/Application Support/com.mitchellh.ghostty/config" = {
-    text = ghosttyConfig;
-    force = true;
-  };
 
   imports = [
     ./shared-cli.nix

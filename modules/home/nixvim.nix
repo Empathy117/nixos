@@ -139,144 +139,146 @@
       }
     ];
 
-    plugins.web-devicons.enable = true;
+    plugins = {
+      web-devicons.enable = true;
 
-    plugins.which-key.enable = true;
+      which-key.enable = true;
 
-    plugins.telescope = {
-      enable = true;
-      keymaps = {
-        "<leader>ff" = "find_files";
-        "<leader>fg" = "live_grep";
-        "<leader>fb" = "buffers";
-        "<leader>fh" = "help_tags";
-      };
-    };
-
-    plugins.nvim-tree.enable = true;
-
-    plugins.gitsigns.enable = true;
-
-    plugins.lazygit.enable = true;
-
-    plugins.treesitter = {
-      enable = true;
-      highlight.enable = true;
-      indent.enable = true;
-    };
-
-    plugins.lualine = {
-      enable = true;
-      settings = {
-        options = {
-          theme = "catppuccin";
-          globalstatus = true;
+      telescope = {
+        enable = true;
+        keymaps = {
+          "<leader>ff" = "find_files";
+          "<leader>fg" = "live_grep";
+          "<leader>fb" = "buffers";
+          "<leader>fh" = "help_tags";
         };
-        sections = {
-          lualine_z = [
-            {
-              __unkeyed-1.__raw = ''
-                require("opencode").statusline
-              '';
-            }
-            "location"
+      };
+
+      nvim-tree.enable = true;
+
+      gitsigns.enable = true;
+
+      lazygit.enable = true;
+
+      treesitter = {
+        enable = true;
+        highlight.enable = true;
+        indent.enable = true;
+      };
+
+      lualine = {
+        enable = true;
+        settings = {
+          options = {
+            theme = "catppuccin";
+            globalstatus = true;
+          };
+          sections = {
+            lualine_z = [
+              {
+                __unkeyed-1.__raw = ''
+                  require("opencode").statusline
+                '';
+              }
+              "location"
+            ];
+          };
+        };
+      };
+
+      cmp = {
+        enable = true;
+        autoEnableSources = true;
+        settings = {
+          snippet.expand.__raw = ''
+            function(args)
+              require("luasnip").lsp_expand(args.body)
+            end
+          '';
+          mapping.__raw = ''
+            require("cmp").mapping.preset.insert({
+              ["<C-Space>"] = require("cmp").mapping.complete(),
+              ["<CR>"] = require("cmp").mapping.confirm({ select = true }),
+              ["<Tab>"] = require("cmp").mapping(function(fallback)
+                local luasnip = require("luasnip")
+                if require("cmp").visible() then
+                  require("cmp").select_next_item()
+                elseif luasnip.expand_or_jumpable() then
+                  luasnip.expand_or_jump()
+                else
+                  fallback()
+                end
+              end, { "i", "s" }),
+              ["<S-Tab>"] = require("cmp").mapping(function(fallback)
+                local luasnip = require("luasnip")
+                if require("cmp").visible() then
+                  require("cmp").select_prev_item()
+                elseif luasnip.jumpable(-1) then
+                  luasnip.jump(-1)
+                else
+                  fallback()
+                end
+              end, { "i", "s" }),
+            })
+          '';
+          sources = [
+            { name = "nvim_lsp"; }
+            { name = "luasnip"; }
+            { name = "path"; }
+            { name = "buffer"; }
           ];
         };
       };
-    };
 
-    plugins.cmp = {
-      enable = true;
-      autoEnableSources = true;
-      settings = {
-        snippet.expand.__raw = ''
-          function(args)
-            require("luasnip").lsp_expand(args.body)
-          end
-        '';
-        mapping.__raw = ''
-          require("cmp").mapping.preset.insert({
-            ["<C-Space>"] = require("cmp").mapping.complete(),
-            ["<CR>"] = require("cmp").mapping.confirm({ select = true }),
-            ["<Tab>"] = require("cmp").mapping(function(fallback)
-              local luasnip = require("luasnip")
-              if require("cmp").visible() then
-                require("cmp").select_next_item()
-              elseif luasnip.expand_or_jumpable() then
-                luasnip.expand_or_jump()
-              else
-                fallback()
-              end
-            end, { "i", "s" }),
-            ["<S-Tab>"] = require("cmp").mapping(function(fallback)
-              local luasnip = require("luasnip")
-              if require("cmp").visible() then
-                require("cmp").select_prev_item()
-              elseif luasnip.jumpable(-1) then
-                luasnip.jump(-1)
-              else
-                fallback()
-              end
-            end, { "i", "s" }),
-          })
-        '';
-        sources = [
-          { name = "nvim_lsp"; }
-          { name = "luasnip"; }
-          { name = "path"; }
-          { name = "buffer"; }
-        ];
-      };
-    };
+      luasnip.enable = true;
+      friendly-snippets.enable = true;
 
-    plugins.luasnip.enable = true;
-    plugins.friendly-snippets.enable = true;
-
-    plugins.lsp = {
-      enable = true;
-      inlayHints = true;
-      servers = {
-        pylsp.enable = true;
-        nixd.enable = true;
-        jdtls.enable = true;
-      };
-      keymaps = {
-        diagnostic = {
-          "<leader>dn" = "goto_next";
-          "<leader>dp" = "goto_prev";
+      lsp = {
+        enable = true;
+        inlayHints = true;
+        servers = {
+          pylsp.enable = true;
+          nixd.enable = true;
+          jdtls.enable = true;
         };
-        lspBuf = {
-          gd = "definition";
-          gD = "declaration";
-          gr = "references";
-          gi = "implementation";
-          K = "hover";
-          "<leader>rn" = "rename";
-          "<leader>ca" = "code_action";
+        keymaps = {
+          diagnostic = {
+            "<leader>dn" = "goto_next";
+            "<leader>dp" = "goto_prev";
+          };
+          lspBuf = {
+            gd = "definition";
+            gD = "declaration";
+            gr = "references";
+            gi = "implementation";
+            K = "hover";
+            "<leader>rn" = "rename";
+            "<leader>ca" = "code_action";
+          };
         };
       };
-    };
 
-    plugins.conform-nvim = {
-      enable = true;
-      autoInstall.enable = true;
-      settings = {
-        formatters_by_ft = {
-          python = [
-            "isort"
-            "black"
-          ];
-          nix = [ "nixfmt" ];
-        };
-        format_on_save = {
-          lsp_format = "fallback";
-          timeout_ms = 1000;
+      conform-nvim = {
+        enable = true;
+        autoInstall.enable = true;
+        settings = {
+          formatters_by_ft = {
+            python = [
+              "isort"
+              "black"
+            ];
+            nix = [ "nixfmt" ];
+          };
+          format_on_save = {
+            lsp_format = "fallback";
+            timeout_ms = 1000;
+          };
         };
       };
-    };
 
-    plugins.dap.enable = true;
-    plugins.dap-ui.enable = true;
-    plugins.dap-python.enable = true;
+      dap.enable = true;
+      dap-ui.enable = true;
+      dap-python.enable = true;
+    };
   };
 }
