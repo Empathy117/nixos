@@ -9,6 +9,6 @@ _: {
     ../../modules/home/opencode.nix
     ../../modules/home/opencode-config.nix
     ../../modules/home/agent-skills.nix
-    ../../modules/home/nixvim.nix
+    ../../modules/home/nixvim
   ];
 }

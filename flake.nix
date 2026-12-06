@@ -174,6 +174,21 @@
         ];
       };
 
+      packages = forAllSystems (
+        system:
+        let
+          pkgsFor = mkPkgs system;
+          nvimPkg = nixvim.legacyPackages.${system}.makeNixvimWithModule {
+            pkgs = pkgsFor;
+            module = ./modules/home/nixvim/config;
+          };
+        in
+        {
+          default = nvimPkg;
+          nvim = nvimPkg;
+        }
+      );
+
       devShells = forAllSystems (
         system:
         let
