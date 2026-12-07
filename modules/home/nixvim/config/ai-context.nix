@@ -63,6 +63,21 @@
       options.desc = "Copy absolute file path";
     }
 
+    # <leader>ya: 一键复制当前文件的全部内容到系统剪贴板
+    {
+      mode = "n";
+      key = "<leader>ya";
+      action.__raw = ''
+        function()
+          local lines = vim.api.nvim_buf_get_lines(0, 0, -1, false)
+          local content = table.concat(lines, "\n")
+          vim.fn.setreg("+", content)
+          vim.notify("Copied entire file to clipboard!", vim.log.levels.INFO)
+        end
+      '';
+      options.desc = "Yank entire file to clipboard";
+    }
+
     # <leader>j: 在圆角浮动窗口中查看 package.json（若无则智能回退至当前语言栈清单文件）
     {
       mode = "n";
@@ -123,7 +138,27 @@
       options.desc = "Open package.json / project manifest in popup";
     }
 
-    # <leader>cc: 将选中的代码复制为带文件名和行号属性的 Markdown 代码块
+    # <leader>cc: Normal 模式复制整文件为 Markdown 代码块（供 AI 使用）；Visual 模式复制选中代码为带文件名和行号属性的 Markdown 代码块
+    {
+      mode = "n";
+      key = "<leader>cc";
+      action.__raw = ''
+        function()
+          local lines = vim.api.nvim_buf_get_lines(0, 0, -1, false)
+          local content = table.concat(lines, "\n")
+          local ft = vim.bo.filetype or ""
+          local filename = vim.fn.expand("%:.")
+          if filename == "" then
+            filename = "[No Name]"
+          end
+
+          local md = string.format("### File: %s\n```%s\n%s\n```", filename, ft, content)
+          vim.fn.setreg("+", md)
+          vim.notify("Copied file as Markdown for AI!", vim.log.levels.INFO)
+        end
+      '';
+      options.desc = "Copy entire file formatted for AI";
+    }
     {
       mode = "x";
       key = "<leader>cc";
