@@ -32,7 +32,7 @@ modules/home/nixvim/
     ├── navigation.nix  # Snacks Picker (;f/;r/;;/\\/;h) 与 Oil 文件管理 (sf)
     ├── lsp.nix         # Treesitter、主力语言栈 LSP、圆点诊断、Blink 补全、Conform (:ToggleFormatter)
     ├── review.nix      # mini.diff、CodeDiff (<leader>dv)、Lazygit (;g)、Git Blame
-    └── ai-context.nix  # AI 上下文提取 (<leader>yf / <leader>yp / <leader>j / <leader>cc)
+    └── ai-context.nix  # AI 上下文提取 (<leader>yf / <leader>yp / <leader>ya / <leader>j / <leader>cc / <leader>ce / <leader>cE)
 ```
 
 ---
@@ -132,8 +132,12 @@ modules/home/nixvim/
 | :--- | :--- | :--- |
 | `<leader>yf` | Normal / Visual | 复制相对路径与行号（`src/main.rs:42` 或 `src/main.rs:10-25`） |
 | `<leader>yp` | Normal | 复制当前文件绝对路径 |
+| `<leader>ya` | Normal | 复制当前文件全部纯文本内容到系统剪贴板 |
 | `<leader>j` | Normal | 在圆角浮动窗口中打开项目根目录 `package.json`（若无则回退查找 `Cargo.toml` / `pyproject.toml` / `flake.nix`） |
+| `<leader>cc` | Normal | 复制整文件为带相对路径标题与语言标识的 Markdown 代码块（`### File: path` + ```` ```lang ... ``` ````） |
 | `<leader>cc` | Visual | 复制带文件名与行号范围的 Markdown 代码块（```` ```lang title="path:start-end" ````） |
+| `<leader>ce` | Normal / Visual | 抓取当前行（上下 6 行）或可视选区的全部 LSP 诊断，附带 Treesitter 外层函数/类/结构体签名与 `-->` 报错行标记的代码上下文（兼容多行诊断缩进） |
+| `<leader>cE` | Normal | 按文件相对路径分组汇总当前工作区已加载 Buffer 的全部 `ERROR` 级别 LSP 诊断 |
 
 ---
 
