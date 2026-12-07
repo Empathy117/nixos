@@ -1,4 +1,217 @@
 {
+  extraConfigLua = ''
+    do
+      local M_ai_diag = {}
+
+      -- 利用 Treesitter 尝试获取当前光标外层最近的作用域签名（函数/方法/类/结构体）
+      local function get_enclosing_signature(bufnr, row_0)
+        local line_text = vim.api.nvim_buf_get_lines(bufnr, row_0, row_0 + 1, false)[1] or ""
+        local first_non_ws = (line_text:find("%S") or 1) - 1
+        local ok, node = pcall(vim.treesitter.get_node, { bufnr = bufnr, pos = { row_0, first_non_ws } })
+        if not ok or not node then
+          return nil
+        end
+
+        local target_types = {
+          function_declaration = true,
+          function_definition = true,
+          method_declaration = true,
+          method_definition = true,
+          arrow_function = true,
+          function_item = true, -- Rust fn
+          impl_item = true, -- Rust impl
+          struct_item = true, -- Rust struct
+          trait_item = true, -- Rust trait
+          class_declaration = true,
+          class_definition = true, -- Python class
+          class_specifier = true, -- C++ class
+          struct_specifier = true, -- C/C++ struct
+          interface_declaration = true,
+        }
+
+        local curr = node
+        while curr do
+          if target_types[curr:type()] then
+            local start_row = curr:range()
+            if start_row < row_0 then
+              local sig_line = vim.api.nvim_buf_get_lines(bufnr, start_row, start_row + 1, false)[1]
+              if sig_line then
+                return string.format("Line %d: %s", start_row + 1, vim.trim(sig_line))
+              end
+            end
+          end
+          curr = curr:parent()
+        end
+        return nil
+      end
+
+      -- 格式化单条诊断信息（兼容多行 message，如 vtsls / rust-analyzer / clangd）
+      local function format_diagnostic(d)
+        local severities = { "ERROR", "WARN", "INFO", "HINT" }
+        local sev = severities[d.severity] or "INFO"
+        local source = d.source or "LSP"
+        local code = d.code and (" [" .. tostring(d.code) .. "]") or ""
+        local loc = string.format("L%d:%d", d.lnum + 1, d.col + 1)
+
+        -- 处理多行报错信息，保持 Markdown 列表缩进
+        local msg = d.message:gsub("\n", "\n  ")
+        return string.format("- **[%s]** `%s` (%s%s): %s", sev, loc, source, code, msg)
+      end
+
+      -- 1. 抓取当前行或可视选区的诊断与上下文 (<leader>ce)
+      function M_ai_diag.copy_context_diagnostics(is_visual)
+        local bufnr = vim.api.nvim_get_current_buf()
+        local total_lines = vim.api.nvim_buf_line_count(bufnr)
+        local start_line, end_line, diag_start, diag_end
+
+        if is_visual then
+          local v_start = vim.fn.line("v")
+          local v_end = vim.fn.line(".")
+          diag_start = math.min(v_start, v_end)
+          diag_end = math.max(v_start, v_end)
+          start_line = diag_start
+          end_line = diag_end
+          vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("<Esc>", true, false, true), "n", false)
+        else
+          local curr = vim.fn.line(".")
+          diag_start = curr
+          diag_end = curr
+          local radius = 6
+          start_line = math.max(1, curr - radius)
+          end_line = math.min(total_lines, curr + radius)
+        end
+
+        -- 收集目标行区间内的所有诊断（兼容跨行诊断）
+        local all_diags = vim.diagnostic.get(bufnr)
+        local matched_diags = {}
+        local error_lines = {}
+
+        for _, d in ipairs(all_diags) do
+          local d_start = d.lnum + 1
+          local d_end = (d.end_lnum or d.lnum) + 1
+          if d_start <= diag_end and d_end >= diag_start then
+            table.insert(matched_diags, d)
+            error_lines[d_start] = true
+          end
+        end
+
+        if #matched_diags == 0 then
+          vim.notify("所选行/当前行没有发现 LSP 诊断信息", vim.log.levels.WARN)
+          return
+        end
+
+        -- 按严重程度优先、行号其次排序
+        table.sort(matched_diags, function(a, b)
+          if a.severity ~= b.severity then
+            return a.severity < b.severity
+          end
+          return a.lnum < b.lnum
+        end)
+
+        local diag_lines = {}
+        for _, d in ipairs(matched_diags) do
+          table.insert(diag_lines, format_diagnostic(d))
+        end
+
+        local raw_lines = vim.api.nvim_buf_get_lines(bufnr, start_line - 1, end_line, false)
+        local numbered_code = {}
+        for i, line in ipairs(raw_lines) do
+          local lnum = start_line + i - 1
+          local marker = error_lines[lnum] and "-->" or "   "
+          table.insert(numbered_code, string.format("%4d %s | %s", lnum, marker, line))
+        end
+
+        local filepath = vim.fn.expand("%:.")
+        if filepath == "" then
+          filepath = "[No Name]"
+        end
+        local filetype = vim.bo.filetype ~= "" and vim.bo.filetype or "text"
+        local sig = get_enclosing_signature(bufnr, start_line - 1)
+
+        -- 使用 table 拼装，规避 Lua [[ ]] 与 Nix 多行字符串转义冲突
+        local fence = string.rep("`", 3)
+        local parts = {
+          string.format("### LSP Diagnostics in `%s` (Lines %d-%d)", filepath, start_line, end_line),
+          "",
+          "**Diagnostics:**",
+          table.concat(diag_lines, "\n"),
+        }
+
+        if sig then
+          table.insert(parts, "")
+          table.insert(parts, "**Enclosing Scope:** `" .. sig .. "`")
+        end
+
+        table.insert(parts, "")
+        table.insert(parts, "**Code Context:**")
+        table.insert(parts, fence .. filetype)
+        table.insert(parts, table.concat(numbered_code, "\n"))
+        table.insert(parts, fence)
+
+        local payload = table.concat(parts, "\n")
+        vim.fn.setreg("+", payload)
+        vim.notify(
+          string.format("已复制 %d 条 LSP 诊断及上下文 (%s:%d-%d)", #matched_diags, filepath, start_line, end_line),
+          vim.log.levels.INFO
+        )
+      end
+
+      -- 2. 汇总整个 Workspace 当前已加载 Buffer 的所有 ERROR (<leader>cE)
+      function M_ai_diag.copy_workspace_errors()
+        local diags = vim.diagnostic.get(nil, { severity = vim.diagnostic.severity.ERROR })
+        if #diags == 0 then
+          vim.notify("当前工作区没有 ERROR 级别的诊断", vim.log.levels.INFO)
+          return
+        end
+
+        -- 按 buffer 分组
+        local by_buf = {}
+        local bufnrs = {}
+        for _, d in ipairs(diags) do
+          if not by_buf[d.bufnr] then
+            by_buf[d.bufnr] = {}
+            table.insert(bufnrs, d.bufnr)
+          end
+          table.insert(by_buf[d.bufnr], d)
+        end
+
+        local rel_names = {}
+        for _, bufnr in ipairs(bufnrs) do
+          local name = vim.api.nvim_buf_get_name(bufnr)
+          rel_names[bufnr] = name ~= "" and vim.fn.fnamemodify(name, ":.") or ("[Buf " .. bufnr .. "]")
+        end
+        table.sort(bufnrs, function(a, b)
+          return rel_names[a] < rel_names[b]
+        end)
+
+        local parts = { string.format("### Workspace LSP Errors (%d total)", #diags), "" }
+        for _, bufnr in ipairs(bufnrs) do
+          local list = by_buf[bufnr]
+          table.insert(parts, string.format("#### `%s`", rel_names[bufnr]))
+
+          table.sort(list, function(a, b)
+            return a.lnum < b.lnum
+          end)
+          for _, d in ipairs(list) do
+            table.insert(parts, format_diagnostic(d))
+            if vim.api.nvim_buf_is_loaded(bufnr) then
+              local line_text = vim.api.nvim_buf_get_lines(bufnr, d.lnum, d.lnum + 1, false)[1] or ""
+              if line_text ~= "" then
+                table.insert(parts, string.format("  > `%s`", vim.trim(line_text)))
+              end
+            end
+          end
+          table.insert(parts, "")
+        end
+
+        vim.fn.setreg("+", table.concat(parts, "\n"))
+        vim.notify(string.format("已汇总工作区 %d 个报错到剪贴板！", #diags), vim.log.levels.INFO)
+      end
+
+      _G.AiDiag = M_ai_diag
+    end
+  '';
+
   keymaps = [
     # <leader>yf: 快速复制当前文件的“相对路径:行号”（Visual 模式支持行号范围）
     {
@@ -186,6 +399,37 @@
         end
       '';
       options.desc = "Copy selection as titled Markdown code block";
+    }
+
+    # <leader>ce: 抓取当前行或可视选区的 LSP 诊断 + Treesitter 外层签名 + 代码上下文
+    {
+      mode = "n";
+      key = "<leader>ce";
+      action.__raw = "function() _G.AiDiag.copy_context_diagnostics(false) end";
+      options = {
+        desc = "Copy line LSP diagnostics & context for AI";
+        silent = true;
+      };
+    }
+    {
+      mode = "x";
+      key = "<leader>ce";
+      action.__raw = "function() _G.AiDiag.copy_context_diagnostics(true) end";
+      options = {
+        desc = "Copy selection LSP diagnostics & context for AI";
+        silent = true;
+      };
+    }
+
+    # <leader>cE: 汇总当前工作区已加载 Buffer 的所有 ERROR 诊断
+    {
+      mode = "n";
+      key = "<leader>cE";
+      action.__raw = "function() _G.AiDiag.copy_workspace_errors() end";
+      options = {
+        desc = "Copy all workspace LSP errors for AI";
+        silent = true;
+      };
     }
   ];
 }
