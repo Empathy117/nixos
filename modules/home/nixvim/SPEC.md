@@ -27,7 +27,7 @@ modules/home/nixvim/
 └── config/             # 纯 Nixvim 模块（供 nix run .#nvim 与 HM 共享）
     ├── default.nix     # 模块聚合与基础命令行工具（rg / fd / git / lazygit）
     ├── options.nix     # 编辑器行为、折叠、复制闪烁、单激活窗口 cursorline、ui2
-    ├── keymaps.nix     # 分屏、窗口跳转、Tab、剪贴板保护、隐藏 Buffer 清理
+    ├── keymaps.nix     # 分屏、窗口跳转、Tab、剪贴板保护、隐藏 Buffer 清理、mini.surround
     ├── ui.nix          # Solarized Osaka 透明主题、mini.icons、Lualine 梯形 Tabline、Incline 浮标、色彩/TODO/缩进线
     ├── navigation.nix  # Snacks Picker (;f/;r/;;/\\/;h) 与 Oil 文件管理 (sf)
     ├── lsp.nix         # Treesitter、主力语言栈 LSP、圆点诊断、Blink 补全、Conform (:ToggleFormatter)
@@ -45,6 +45,10 @@ modules/home/nixvim/
   - `ss`：水平分屏（`splitbelow`）
   - `sv`：垂直分屏（`splitright`）
   - `sh` / `sj` / `sk` / `sl`：在左/下/上/右分屏间跳转
+- **成对符号编辑（`mini.surround`）**：
+  - `sa` 添加，`sd` 删除，`sr` 替换。普通模式下 `saiw"` 给当前单词加双引号，可视模式下选中文字后按 `sa"`。
+  - `Vj` 选中两整行后按 `sa}`，大括号各占一行，选中的内容缩进一级。
+  - `s]` / `s[` 向右 / 向左查找成对符号，`sH` 高亮成对符号。
 - **标签页与缓冲区**：
   - `te`：新建标签页（`:tabedit`）
   - `<Tab>` / `<S-Tab>`：循环切换下/上一标签页

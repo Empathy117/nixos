@@ -1,5 +1,28 @@
 {
+  plugins.mini-surround = {
+    enable = true;
+    settings.respect_selection_type = true;
+
+    # 保留 sf（Oil）和 sh（分屏跳转）。
+    settings.mappings = {
+      find = "s]";
+      find_left = "s[";
+      highlight = "sH";
+    };
+  };
+
   keymaps = [
+    # mini.surround 默认会将单独的 s 设为 <Nop>，这里保留原生替换操作。
+    {
+      mode = [
+        "n"
+        "x"
+      ];
+      key = "s";
+      action = "s";
+      options.noremap = true;
+    }
+
     # 取消搜索高亮
     {
       mode = "n";
