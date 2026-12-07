@@ -36,6 +36,7 @@ in
     codex
     antigravity-cli
     git-filter-repo
+    lazygit
     tmux
     commitizen
     rsync
