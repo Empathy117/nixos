@@ -32,6 +32,12 @@
     };
   };
 
+  plugins.flash = {
+    enable = true;
+    # 保留原有的 f/t 字符跳转，以及分号开头的 Picker 按键。
+    settings.modes.char.enabled = false;
+  };
+
   keymaps = [
     # sf: 打开 Oil 并开启实时预览窗口
     {
@@ -47,6 +53,35 @@
         end
       '';
       options.desc = "Open Oil file explorer with live preview";
+    }
+
+    {
+      mode = [
+        "n"
+        "x"
+        "o"
+      ];
+      key = ";s";
+      action.__raw = ''
+        function()
+          require("flash").jump()
+        end
+      '';
+      options.desc = "Flash jump to text";
+    }
+    {
+      mode = [
+        "n"
+        "x"
+        "o"
+      ];
+      key = ";S";
+      action.__raw = ''
+        function()
+          require("flash").treesitter()
+        end
+      '';
+      options.desc = "Flash select Treesitter node";
     }
 
     # ;f: 快速查找文件（包含隐藏文件）

@@ -83,7 +83,7 @@ modules/home/nixvim/
 
 ## 5. 代码浏览、LSP 与主力语言栈规范
 
-### 5.1 Picker 与文件管理
+### 5.1 查找、跳转与文件管理
 | 按键 | 功能 | 实现 |
 | :--- | :--- | :--- |
 | `;f` | 查找文件（含隐藏文件，排除 `.git`） | `Snacks.picker.files({ hidden = true })` |
@@ -92,6 +92,8 @@ modules/home/nixvim/
 | `\\` | 列出当前已打开缓冲区 | `Snacks.picker.buffers()` |
 | `;h` | 浏览当前工作区 Git Hunks | `Snacks.picker.git_diff()` |
 | `sf` | 打开目录编辑器并附带实时预览 | `oil.nvim`（显示图标、权限、大小、修改时间） |
+| `;s` | 输入目标文字，再按标签跳转 | `flash.nvim` |
+| `;S` | 按标签选择光标处的 Treesitter 节点 | `flash.nvim` |
 
 ### 5.2 主力语言栈（Nix 声明式注入 + `devShell` 优先覆盖）
 | 语言栈 | Language Server (`vim.lsp`) | Formatter (`conform.nvim`) |
