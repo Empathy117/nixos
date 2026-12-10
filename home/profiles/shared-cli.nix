@@ -8,7 +8,10 @@ _: {
     ../../modules/home/nodejs
     ../../modules/home/opencode.nix
     ../../modules/home/opencode-config.nix
+    ../../modules/home/pi
     ../../modules/home/agent-skills.nix
     ../../modules/home/nixvim
   ];
+
+  programs.pi.enable = true;
 }

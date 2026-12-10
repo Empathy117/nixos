@@ -69,7 +69,6 @@ in
     packages = [
       pptPython
       pkgs.poppler-utils
-      pkgs.pi-coding-agent
       # GNU coreutils：macOS 不自带 timeout，后台任务需要它来限时
       # （unprefixed，会在 PATH 里优先于 /usr/bin 的 BSD 版本）
       pkgs.coreutils

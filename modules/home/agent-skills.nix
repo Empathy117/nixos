@@ -21,6 +21,7 @@ let
     lib.concatMap (name: [
       ".codex/skills/${name}"
       ".opencode/skills/${name}"
+      ".pi/agent/skills/${name}"
     ]) names;
 in
 {

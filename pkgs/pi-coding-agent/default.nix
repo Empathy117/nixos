@@ -6,24 +6,24 @@
   stdenv,
 }:
 let
-  version = "0.85.1";
+  version = "1.9.0";
 
   sources = {
     aarch64-darwin = {
       file = "pi-darwin-arm64.tar.gz";
-      hash = "sha256-1fcOPAz3OY6sI5/QJh7gdNmLe6f2tD/jYX8FLtW3nQY=";
+      hash = "sha256-RPfhLFarLkRAFN/BrFNWvgdPA11YHaKzCFFCFqotOLk=";
     };
     x86_64-darwin = {
       file = "pi-darwin-x64.tar.gz";
-      hash = "sha256-rbkYuEViXxhNi+pAjVXqyvIaqHI4eTwPW087lze85is=";
+      hash = "sha256-4Zy4xuBdcnivBZ1xUCc1WWK4hr6p1Wtfgop32N96BLU=";
     };
     x86_64-linux = {
       file = "pi-linux-x64.tar.gz";
-      hash = "sha256-SU5Jj0fXTSH0CzOG9qXpIaPUlTGhacq1W72soOof4lo=";
+      hash = "sha256-/QImvwwdEd4z15FdYfq8BvBsBUnppfLU2TZjagKT6EI=";
     };
     aarch64-linux = {
       file = "pi-linux-arm64.tar.gz";
-      hash = "sha256-BC0grohe5POxAoFfMoC5YsN3sun7RN5AN5CMxTDq5NQ=";
+      hash = "sha256-42COgo2s368OAvX+zhAs5xoRZZAn8sjJAoGGhN4eJ60=";
     };
   };
 
