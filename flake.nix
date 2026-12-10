@@ -3,8 +3,7 @@
   description = "My NixOS configuration";
 
   inputs = {
-    # Keep Nixpkgs on 26.11 until Home Manager and Nixvim support 27.05.
-    nixpkgs.url = "github:NixOS/nixpkgs/0bb2eedc20e4739f29e8045034f2828ad7054f8f";
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 
     nur = {
       url = "github:nix-community/NUR";
