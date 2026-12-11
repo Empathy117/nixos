@@ -1,4 +1,4 @@
-{ pkgs, ... }:
+{ lib, pkgs, ... }:
 let
   lazygitConfig = ''
     customCommands:
@@ -23,25 +23,29 @@ in
     ../cli/modern.nix
   ];
 
-  home.packages = with pkgs; [
-    fastfetch
-    nixfmt
-    openssl
-    pyright
-    statix
-    vim
-    wget
-    deadnix
-    temurin-bin-17
-    codex
-    antigravity-cli
-    git-filter-repo
-    lazygit
-    tmux
-    commitizen
-    rsync
-    tailscale
-  ];
+  home.packages =
+    with pkgs;
+    [
+      fastfetch
+      nixfmt
+      openssl
+      pyright
+      statix
+      vim
+      wget
+      deadnix
+      temurin-bin-17
+      git-filter-repo
+      lazygit
+      tmux
+      commitizen
+      rsync
+      tailscale
+    ]
+    ++ lib.optionals (!pkgs.stdenv.hostPlatform.isDarwin) [
+      codex
+      antigravity-cli
+    ];
 
   programs.tmux = {
     enable = true;

@@ -1,5 +1,6 @@
 {
   config,
+  lib,
   pkgs,
   ...
 }:
@@ -20,6 +21,57 @@ let
       plotly
     ]
   );
+
+  updateAgents = pkgs.writeShellApplication {
+    name = "update-agents";
+    runtimeInputs = [
+      pkgs.curl
+      config.programs.nodejs.package
+    ];
+    text = ''
+      export PATH="$HOME/.local/bin:$PATH"
+      export CODEX_INSTALL_DIR="$HOME/.local/bin"
+      export CODEX_NON_INTERACTIVE=1
+
+      install_agent() {
+        curl -fsSL "$1" | "$2"
+      }
+
+      update_agy() {
+        if [[ -x "$HOME/.local/bin/agy" ]]; then
+          "$HOME/.local/bin/agy" update
+        else
+          install_agent https://antigravity.google/cli/install.sh bash
+        fi
+      }
+
+      update_pi() {
+        if [[ -x "$HOME/.local/bin/pi" ]]; then
+          "$HOME/.local/bin/pi" update
+        else
+          install_agent https://pi.dev/install.sh sh
+        fi
+      }
+
+      update_agent() {
+        case "$1" in
+          agy) update_agy ;;
+          pi) update_pi ;;
+          codex) install_agent https://chatgpt.com/codex/install.sh sh ;;
+        esac
+      }
+
+      status=0
+      for agent in agy pi codex; do
+        printf '\n==> %s\n' "$agent"
+        if ! update_agent "$agent" || ! "$HOME/.local/bin/$agent" --version; then
+          printf 'Update or version check failed for %s\n' "$agent" >&2
+          status=1
+        fi
+      done
+      exit "$status"
+    '';
+  };
 
   ghosttyConfig = ''
     theme = "light:Catppuccin Latte,dark:Catppuccin Mocha"
@@ -61,12 +113,15 @@ let
 
 in
 {
+  programs.pi.installPackage = false;
+
   home = {
     username = "empathy";
     homeDirectory = "/Users/empathy";
     stateVersion = "25.11";
 
     packages = [
+      updateAgents
       pptPython
       pkgs.poppler-utils
       # GNU coreutils：macOS 不自带 timeout，后台任务需要它来限时
@@ -76,7 +131,8 @@ in
 
     sessionVariables.NODE_PATH = "${pptxNodeModules}/node_modules";
 
-    sessionPath = [
+    sessionPath = lib.mkBefore [
+      "${config.home.homeDirectory}/.local/bin"
       "/etc/profiles/per-user/${config.home.username}/bin"
     ];
 

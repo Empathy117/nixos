@@ -17,10 +17,16 @@ in
   options.programs.pi = {
     enable = lib.mkEnableOption "Pi coding agent CLI and modular configuration";
 
+    installPackage = lib.mkOption {
+      type = lib.types.bool;
+      default = true;
+      description = "Expose the Pi package in the user profile.";
+    };
+
     package = lib.mkOption {
       type = lib.types.package;
       default = pkgs.pi-coding-agent;
-      description = "The pi-coding-agent package to install.";
+      description = "The Pi package used for bundled extensions and optional CLI installation.";
     };
 
     settings = lib.mkOption {
@@ -81,7 +87,7 @@ in
   };
 
   config = lib.mkIf cfg.enable {
-    home.packages = [ cfg.package ];
+    home.packages = lib.optional cfg.installPackage cfg.package;
 
     home.file = lib.mkIf (cfg.appendSystemPrompt != null) {
       ".pi/agent/APPEND_SYSTEM.md".text = cfg.appendSystemPrompt;
