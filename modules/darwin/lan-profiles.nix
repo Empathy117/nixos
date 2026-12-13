@@ -67,6 +67,7 @@ let
     #   dns:         DNS 列表，可省略
     #   service:     覆盖默认有线服务名，可省略
     #   extraRoutes: 额外静态路由列表，每项 {destination, netmask, gateway}，可省略
+    #   aliases:     额外辅助 IP 列表（CIDR 或 ip/掩码，如 [192.168.1.2/24]），可省略
     # 内网网段指向该 profile 网关的静态路由会自动生成，不用写在 profile 里；
     # 网段默认为 ${intranetText}，可用顶层键 intranet 覆盖（CIDR 或 ip/掩码）：
     #
@@ -95,6 +96,7 @@ let
     text = ''
       NS=/usr/sbin/networksetup
       ROUTE=/sbin/route
+      IFCONFIG=/sbin/ifconfig
       # 有线服务候选，按优先级排列；WIRED 由 resolve_wired 在运行时选定
       WIRED_CANDIDATES=(${lib.concatMapStringsSep " " lib.escapeShellArg (lib.toList cfg.wiredService)})
       # 两块网卡同时插着时可以用 LAN_WIRED 指定用哪个服务
@@ -105,7 +107,7 @@ let
         lib.escapeShellArg (lib.concatMapStringsSep " " (n: "${n.destination} ${n.netmask}") cfg.intranet)
       }
       PROFILES_FILE=''${LAN_PROFILES:-${lib.escapeShellArg cfg.profilesFile}}
-      RESERVED='help list status order sync dhcp edit intranet clash clash-sync clash-status'
+      RESERVED='help list status order sync dhcp edit intranet clash clash-sync clash-status alias-sync'
 
       die() {
         printf 'lan: %s\n' "$*" >&2
@@ -132,7 +134,7 @@ let
         for s in "''${WIRED_CANDIDATES[@]}"; do
           service_exists "$s" || continue
           dev=$(service_device "$s")
-          if [ -n "$dev" ] && ifconfig "$dev" >/dev/null 2>&1; then
+          if [ -n "$dev" ] && "$IFCONFIG" "$dev" >/dev/null 2>&1; then
             WIRED=$s
             return 0
           fi
@@ -165,6 +167,7 @@ let
         lan sync          当前 IP 匹配某个 profile 时重新应用它（激活时自动执行）
         lan clash-status  查看 Clash 内网域名规则的期望状态与实际状态
         lan clash-sync    按网线状态叠加/撤掉 Clash 内网域名规则（后台每 20s 自动执行）
+        lan alias-sync    按当前匹配的 profile 补齐有线网卡辅助 IP（后台每 20s 自动执行）
 
       profile 文件: $PROFILES_FILE   （可用环境变量 LAN_PROFILES 覆盖）
       有线服务候选: ''${WIRED_CANDIDATES[*]}   （可用环境变量 LAN_WIRED 指定其中一个）
@@ -232,8 +235,8 @@ let
       # 把 profile 的参数装进 P_* 变量并校验；未知名字返回 1
       profile_load() {
         local n=$1
-        local dns_type routes="" i w pairs
-        local -a net words
+        local dns_type alias_type routes="" aliases="" i w pairs a pair
+        local -a net words alias_items
         check_profiles_file
         is_name "$n" || die "bad profile name '$n' (letters, digits, _ . - and not a subcommand)"
         [ "$(NAME="$n" yq -r '.[strenv(NAME)] | type' "$PROFILES_FILE")" = '!!map' ] || return 1
@@ -252,6 +255,20 @@ let
           '!!null') P_DNS="" ;;
           '!!seq') P_DNS=$(NAME="$n" yq -r '.[strenv(NAME)].dns[]' "$PROFILES_FILE" | tr '\n' ' ' | sed 's/ *$//') ;;
           *) die "profile '$n': dns must be a list, e.g. dns: [223.6.6.6]" ;;
+        esac
+
+        alias_type=$(NAME="$n" yq -r '.[strenv(NAME)].aliases | type' "$PROFILES_FILE")
+        case "$alias_type" in
+          '!!null') P_ALIASES="" ;;
+          '!!seq')
+            mapfile -t alias_items < <(NAME="$n" yq -r '.[strenv(NAME)].aliases[]' "$PROFILES_FILE")
+            for a in "''${alias_items[@]}"; do
+              pair=$(cidr_to_pair "$a") || die "profile '$n': bad alias entry '$a'"
+              aliases+="$pair "
+            done
+            P_ALIASES=''${aliases% }
+            ;;
+          *) die "profile '$n': aliases must be a list, e.g. aliases: [192.168.1.2/24]" ;;
         esac
 
         # 内网网段 -> 该 profile 的网关，再加 extraRoutes
@@ -387,6 +404,36 @@ let
           echo "already up to date."
         fi
         clash_sync --quiet || true
+        alias_sync --quiet || true
+      }
+
+      alias_sync() {
+        local quiet=0 n dev i ip mask changed=0
+        local -a aliases
+        [ "''${1:-}" = --quiet ] && quiet=1
+        say() { [ "$quiet" = 1 ] || echo "$@"; }
+        have_profiles || { say "alias: no profiles file"; return 0; }
+        n=$(detect_profile) || { say "alias: no matching profile"; return 0; }
+        profile_load "$n" || return 0
+        [ -n "$P_ALIASES" ] || { say "alias: profile '$n' has no aliases"; return 0; }
+        dev=$(service_device "$P_SVC")
+        link_up "$dev" || { say "alias: interface $dev is down"; return 0; }
+        read -ra aliases <<<"$P_ALIASES"
+        for ((i = 0; i + 1 < ''${#aliases[@]}; i += 2)); do
+          ip=''${aliases[i]}
+          mask=''${aliases[i + 1]}
+          if "$IFCONFIG" "$dev" 2>/dev/null | grep -qF "inet $ip "; then
+            continue
+          fi
+          if [ "$(id -u)" -eq 0 ]; then
+            "$IFCONFIG" "$dev" alias "$ip" "$mask"
+          else
+            run sudo "$IFCONFIG" "$dev" alias "$ip" "$mask"
+          fi
+          echo "alias: added $ip/$mask on $dev (profile '$n')"
+          changed=1
+        done
+        [ "$changed" = 1 ] || say "alias: already up to date on $dev"
       }
 
       apply_dhcp() {
@@ -513,8 +560,8 @@ let
       link_up() {
         local dev=$1
         [ -n "$dev" ] || return 1
-        ifconfig "$dev" 2>/dev/null | grep -q 'status: active' || return 1
-        ifconfig "$dev" 2>/dev/null | grep -qE '^[[:space:]]*inet [0-9]' || return 1
+        "$IFCONFIG" "$dev" 2>/dev/null | grep -q 'status: active' || return 1
+        "$IFCONFIG" "$dev" 2>/dev/null | grep -qE '^[[:space:]]*inet [0-9]' || return 1
       }
 
       clash_socket() {
@@ -649,6 +696,7 @@ let
         dhcp) apply_dhcp ;;
         clash-sync) clash_sync "''${2:-}" ;;
         clash-status) clash_status ;;
+        alias-sync) alias_sync "''${2:-}" ;;
         *) apply_profile "$cmd" ;;
       esac
     '';
@@ -713,6 +761,18 @@ in
       description = "自动对齐 Clash 规则的间隔秒数";
     };
 
+    aliasSync = lib.mkOption {
+      type = lib.types.bool;
+      default = true;
+      description = "后台按当前匹配的 profile 自动补齐有线网卡的辅助 IP（aliases），开机或插拔网线后自动恢复";
+    };
+
+    aliasSyncInterval = lib.mkOption {
+      type = lib.types.ints.positive;
+      default = 20;
+      description = "自动检查并补齐有线网卡辅助 IP 的间隔秒数";
+    };
+
     syncOnActivation = lib.mkOption {
       type = lib.types.bool;
       default = true;
@@ -734,6 +794,17 @@ in
         RunAtLoad = true;
         StartInterval = cfg.clashSyncInterval;
         StandardErrorPath = "/tmp/lan-clash-sync.err";
+      };
+    };
+
+    # 辅助 IP（ifconfig alias）需要 root 权限，用系统级 launchd daemon 定时补齐；
+    # 已在位时只读一次 ifconfig，不会改动网络状态。
+    launchd.daemons.lan-alias-sync = lib.mkIf cfg.aliasSync {
+      command = "${lanCli}/bin/lan alias-sync --quiet";
+      serviceConfig = {
+        RunAtLoad = true;
+        StartInterval = cfg.aliasSyncInterval;
+        StandardErrorPath = "/tmp/lan-alias-sync.err";
       };
     };
 
