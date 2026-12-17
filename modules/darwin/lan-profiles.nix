@@ -524,7 +524,7 @@ let
       # 所以这些内容不写在 Merge 里，而是在运行时用 mihomo 的 API 叠加到内核上。
       # 网线在 -> 叠加；网线不在 -> 撤掉，避免域名被指向一个到不了的出站而彻底解析失败。
 
-      CLASH_CONF=''${LAN_CLASH_CONFIG:-$HOME/Library/Application Support/io.github.clash-verge-rev.clash-verge-rev/clash-verge.yaml}
+      CLASH_CONF=''${LAN_CLASH_CONFIG:-''${HOME:-}/Library/Application Support/io.github.clash-verge-rev.clash-verge-rev/clash-verge.yaml}
 
       mask_to_prefix() {
         local o n=0
