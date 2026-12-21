@@ -657,13 +657,13 @@ let
         done
         local dnssrv extra_proxies extra_providers extra_rules proxy_dns_policy
         dnssrv="$(clash_get dns)"
-        extra_proxies=$(yq -o=json -I=0 '
+        extra_proxies=$(IFACE="$dev" yq -o=json -I=0 '
           [(.clash.proxies // [])[] | {
             "name": .name,
             "type": (.type // "http"),
             "server": .server,
             "port": .port,
-            "dialer-proxy": "LAN-Direct"
+            "interface-name": strenv(IFACE)
           } + (select(.username != null) | {"username": .username} // {})
             + (select(.password != null) | {"password": .password} // {})]
         ' "$PROFILES_FILE")
@@ -701,8 +701,13 @@ let
           WANT_MODE="$want" \
           DNSSRV="$dnssrv" \
           yq 'del(.["prepend-proxies","prepend-rules","append-proxies","append-rules"])
-            | .["interface-name"] = strenv(WIFI_IFACE)
             | .tun["auto-detect-interface"] = false
+            | (if strenv(WANT_MODE) == "wired-only" then del(.["interface-name"]) else .["interface-name"] = strenv(WIFI_IFACE) end)
+            | .sniffer.enable = true
+            | .sniffer["parse-pure-ip"] = true
+            | .sniffer["override-destination"] = true
+            | .sniffer.sniff.TLS.ports = [443, 8443]
+            | .sniffer.sniff.HTTP.ports = [80, 8080]
             | .["rule-providers"] = (.["rule-providers"] // {})
             | .["rule-providers"]["lan-domains"] =
                 {"type": "inline", "behavior": "classical", "payload": env(DOMAINS)}
@@ -722,7 +727,12 @@ let
             | .dns["nameserver-policy"]["rule-set:lan-domains"] = strenv(DNSSRV) + "#LAN-Direct"
             | .dns["nameserver-policy"] += env(PROXY_DNS_POLICY)
             | .dns["proxy-server-nameserver-policy"] =
-                (.dns["proxy-server-nameserver-policy"] // {}) + env(PROXY_DNS_POLICY)' \
+                (.dns["proxy-server-nameserver-policy"] // {}) + env(PROXY_DNS_POLICY)
+            | (if strenv(WANT_MODE) == "wired-only" then
+                .dns["nameserver"] = [strenv(DNSSRV) + "#LAN-Direct"]
+                | .dns["proxy-server-nameserver"] = [strenv(DNSSRV) + "#LAN-Direct"]
+                | del(.dns["fallback"])
+              else . end)' \
             "$CLASH_CONF"
       }
 
