@@ -590,7 +590,11 @@ let
         yq -r '(.clash.proxies // [])[] | .name // ""' "$PROFILES_FILE" | sed '/^$/d'
       }
 
-      # 期望状态：profiles.yaml 里配了 clash 段，且网线和 Wi-Fi 都在线 -> on
+      # 期望状态：profiles.yaml 里配了 clash 段，且网线在线 -> on
+      # 无论 Wi-Fi 是否开启，只要网线在位就保持叠加：
+      #   - Wi-Fi + 网线同时在线：内网/代理域名走网线，其余走 Wi-Fi
+      #   - 断开 Wi-Fi 只留网线：内网/代理域名继续走网线，其余公网自然不通
+      #   - 拔掉网线只留 Wi-Fi：自动撤掉，避免域名指向不存在的有线出站
       clash_desired() {
         [ -n "$(clash_get dns)" ] || { echo off; return; }
         if [ "$(clash_domain_count)" -eq 0 ] && [ "$(clash_proxy_count)" -eq 0 ]; then
@@ -598,7 +602,6 @@ let
           return
         fi
         link_up "$(service_device "$WIRED")" || { echo off; return; }
-        link_up "$(service_device "$WIFI")" || { echo off; return; }
         echo on
       }
 
