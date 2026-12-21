@@ -590,11 +590,10 @@ let
         yq -r '(.clash.proxies // [])[] | .name // ""' "$PROFILES_FILE" | sed '/^$/d'
       }
 
-      # 期望状态：profiles.yaml 里配了 clash 段，且网线在线 -> on
-      # 无论 Wi-Fi 是否开启，只要网线在位就保持叠加：
-      #   - Wi-Fi + 网线同时在线：内网/代理域名走网线，其余走 Wi-Fi
-      #   - 断开 Wi-Fi 只留网线：内网/代理域名继续走网线，其余公网自然不通
-      #   - 拔掉网线只留 Wi-Fi：自动撤掉，避免域名指向不存在的有线出站
+      # 期望状态：
+      #   - 未配 clash 或网线离线 -> off（恢复 Clash Verge 原样走 Wi-Fi）
+      #   - 网线 + Wi-Fi 同时在线 -> on（白名单走网线，其余钉死在 Wi-Fi）
+      #   - 仅网线在线（Wi-Fi 断开）-> wired-only（仅放行白名单走网线，其余一律 MATCH,REJECT 零泄露）
       clash_desired() {
         [ -n "$(clash_get dns)" ] || { echo off; return; }
         if [ "$(clash_domain_count)" -eq 0 ] && [ "$(clash_proxy_count)" -eq 0 ]; then
@@ -602,12 +601,16 @@ let
           return
         fi
         link_up "$(service_device "$WIRED")" || { echo off; return; }
-        echo on
+        if link_up "$(service_device "$WIFI")"; then
+          echo on
+        else
+          echo wired-only
+        fi
       }
 
-      # 实际状态：内核里有没有 LAN-Direct 以及所有已配置的 clash.proxies 出站
+      # 实际状态：内核里有没有 LAN-Direct、所有已配置的 clash.proxies 出站，以及末尾是否为 MATCH,REJECT
       clash_actual() {
-        local sock code p enc
+        local sock code p enc is_reject
         sock=$(clash_socket) || { echo unknown; return; }
         code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 \
           --unix-socket "$sock" http://localhost/proxies/LAN-Direct || true)
@@ -625,11 +628,17 @@ let
             return
           fi
         done < <(clash_proxy_names)
-        echo on
+        is_reject=$(curl -s --max-time 5 --unix-socket "$sock" http://localhost/rules \
+          | jq -r 'if (.rules | length > 0) and (.rules[-1].type == "Match") and (.rules[-1].proxy == "REJECT") then "yes" else "no" end' 2>/dev/null || echo no)
+        if [ "$is_reject" = yes ]; then
+          echo wired-only
+        else
+          echo on
+        fi
       }
 
       clash_build() {
-        local want=$1 dev i cidr arr="" pairs
+        local want=$1 dev wdev i cidr arr="" pairs
         local -a net
         if [ "$want" = off ]; then
           yq 'del(.["prepend-proxies","prepend-rules","append-proxies","append-rules"])
@@ -639,6 +648,7 @@ let
           return
         fi
         dev=$(service_device "$WIRED")
+        wdev=$(service_device "$WIFI")
         pairs=$(intranet_pairs) || die "invalid intranet list in $PROFILES_FILE"
         read -ra net <<<"$pairs"
         for ((i = 0; i + 1 < ''${#net[@]}; i += 2)); do
@@ -687,8 +697,12 @@ let
           PROXY_DNS_POLICY="$proxy_dns_policy" \
           IPRULES="[''${arr%,}]" \
           IFACE="$dev" \
+          WIFI_IFACE="$wdev" \
+          WANT_MODE="$want" \
           DNSSRV="$dnssrv" \
           yq 'del(.["prepend-proxies","prepend-rules","append-proxies","append-rules"])
+            | .["interface-name"] = strenv(WIFI_IFACE)
+            | .tun["auto-detect-interface"] = false
             | .["rule-providers"] = (.["rule-providers"] // {})
             | .["rule-providers"]["lan-domains"] =
                 {"type": "inline", "behavior": "classical", "payload": env(DOMAINS)}
@@ -697,7 +711,13 @@ let
                 [{"name": "LAN-Direct", "type": "direct", "udp": true, "interface-name": strenv(IFACE)}]
                 + env(EXTRA_PROXIES)
                 + .proxies
-            | .rules = env(EXTRA_RULES) + ["RULE-SET,lan-domains,LAN-Direct"] + env(IPRULES) + .rules
+            | .rules = (
+                if strenv(WANT_MODE) == "wired-only" then
+                  env(EXTRA_RULES) + ["RULE-SET,lan-domains,LAN-Direct"] + env(IPRULES) + ["MATCH,REJECT"]
+                else
+                  env(EXTRA_RULES) + ["RULE-SET,lan-domains,LAN-Direct"] + env(IPRULES) + .rules
+                end
+              )
             | .dns["nameserver-policy"] = (.dns["nameserver-policy"] // {})
             | .dns["nameserver-policy"]["rule-set:lan-domains"] = strenv(DNSSRV) + "#LAN-Direct"
             | .dns["nameserver-policy"] += env(PROXY_DNS_POLICY)
