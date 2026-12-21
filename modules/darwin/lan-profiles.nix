@@ -581,23 +581,48 @@ let
         have_profiles || { printf '0'; return; }
         yq -r '(.clash.domains // []) | length' "$PROFILES_FILE"
       }
+      clash_proxy_count() {
+        have_profiles || { printf '0'; return; }
+        yq -r '(.clash.proxies // []) | length' "$PROFILES_FILE"
+      }
+      clash_proxy_names() {
+        have_profiles || return 0
+        yq -r '(.clash.proxies // [])[] | .name // ""' "$PROFILES_FILE" | sed '/^$/d'
+      }
 
       # 期望状态：profiles.yaml 里配了 clash 段，且网线和 Wi-Fi 都在线 -> on
       clash_desired() {
         [ -n "$(clash_get dns)" ] || { echo off; return; }
-        [ "$(clash_domain_count)" -gt 0 ] || { echo off; return; }
+        if [ "$(clash_domain_count)" -eq 0 ] && [ "$(clash_proxy_count)" -eq 0 ]; then
+          echo off
+          return
+        fi
         link_up "$(service_device "$WIRED")" || { echo off; return; }
         link_up "$(service_device "$WIFI")" || { echo off; return; }
         echo on
       }
 
-      # 实际状态：内核里有没有 LAN-Direct 这个出站
+      # 实际状态：内核里有没有 LAN-Direct 以及所有已配置的 clash.proxies 出站
       clash_actual() {
-        local sock code
+        local sock code p enc
         sock=$(clash_socket) || { echo unknown; return; }
         code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 \
           --unix-socket "$sock" http://localhost/proxies/LAN-Direct || true)
-        if [ "$code" = 200 ]; then echo on; else echo off; fi
+        if [ "$code" != 200 ]; then
+          echo off
+          return
+        fi
+        while IFS= read -r p; do
+          [ -n "$p" ] || continue
+          enc=$(jq -rn --arg v "$p" '$v | @uri')
+          code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 \
+            --unix-socket "$sock" "http://localhost/proxies/$enc" || true)
+          if [ "$code" != 200 ]; then
+            echo stale
+            return
+          fi
+        done < <(clash_proxy_names)
+        echo on
       }
 
       clash_build() {
@@ -606,6 +631,7 @@ let
         if [ "$want" = off ]; then
           yq 'del(.["prepend-proxies","prepend-rules","append-proxies","append-rules"])
             | del(.["rule-providers"]["lan-domains"])
+            | (.["rule-providers"] |= with_entries(select(.key | test("^lan-proxy-") | not)))
             | del(.dns["nameserver-policy"]["rule-set:lan-domains"])' "$CLASH_CONF"
           return
         fi
@@ -616,24 +642,77 @@ let
           cidr="''${net[i]}/$(mask_to_prefix "''${net[i + 1]}")"
           arr+="\"IP-CIDR,$cidr,LAN-Direct,no-resolve\","
         done
+        local dnssrv extra_proxies extra_providers extra_rules proxy_dns_policy
+        dnssrv="$(clash_get dns)"
+        extra_proxies=$(yq -o=json -I=0 '
+          [(.clash.proxies // [])[] | {
+            "name": .name,
+            "type": (.type // "http"),
+            "server": .server,
+            "port": .port,
+            "dialer-proxy": "LAN-Direct"
+          } + (select(.username != null) | {"username": .username} // {})
+            + (select(.password != null) | {"password": .password} // {})]
+        ' "$PROFILES_FILE")
+        extra_providers=$(yq -o=json -I=0 '
+          (.clash.proxies // [])
+          | to_entries
+          | map(select((.value.domains // []) | length > 0) | {
+              "key": ("lan-proxy-" + (.key | tostring)),
+              "value": {"type": "inline", "behavior": "classical", "payload": .value.domains}
+            })
+          | from_entries
+        ' "$PROFILES_FILE")
+        extra_rules=$(yq -o=json -I=0 '
+          [(.clash.proxies // [])
+          | to_entries[]
+          | select((.value.domains // []) | length > 0)
+          | ("RULE-SET,lan-proxy-" + (.key | tostring) + "," + .value.name)]
+        ' "$PROFILES_FILE")
+        proxy_dns_policy=$(DNSSRV="$dnssrv" yq -o=json -I=0 '
+          (.clash.proxies // [])
+          | map(select((.server // "") | test("^([0-9]{1,3}\\.){3}[0-9]{1,3}$") | not) | {
+              "key": .server,
+              "value": (strenv(DNSSRV) + "#LAN-Direct")
+            })
+          | from_entries
+        ' "$PROFILES_FILE")
         DOMAINS=$(yq -o=json -I=0 '(.clash.domains // [])' "$PROFILES_FILE") \
+          EXTRA_PROXIES="$extra_proxies" \
+          EXTRA_PROVIDERS="$extra_providers" \
+          EXTRA_RULES="$extra_rules" \
+          PROXY_DNS_POLICY="$proxy_dns_policy" \
           IPRULES="[''${arr%,}]" \
           IFACE="$dev" \
-          DNSSRV="$(clash_get dns)" \
+          DNSSRV="$dnssrv" \
           yq 'del(.["prepend-proxies","prepend-rules","append-proxies","append-rules"])
+            | .["rule-providers"] = (.["rule-providers"] // {})
             | .["rule-providers"]["lan-domains"] =
                 {"type": "inline", "behavior": "classical", "payload": env(DOMAINS)}
+            | .["rule-providers"] += env(EXTRA_PROVIDERS)
             | .proxies =
                 [{"name": "LAN-Direct", "type": "direct", "udp": true, "interface-name": strenv(IFACE)}]
+                + env(EXTRA_PROXIES)
                 + .proxies
-            | .rules = ["RULE-SET,lan-domains,LAN-Direct"] + env(IPRULES) + .rules
-            | .dns["nameserver-policy"]["rule-set:lan-domains"] = strenv(DNSSRV) + "#LAN-Direct"' \
+            | .rules = env(EXTRA_RULES) + ["RULE-SET,lan-domains,LAN-Direct"] + env(IPRULES) + .rules
+            | .dns["nameserver-policy"] = (.dns["nameserver-policy"] // {})
+            | .dns["nameserver-policy"]["rule-set:lan-domains"] = strenv(DNSSRV) + "#LAN-Direct"
+            | .dns["nameserver-policy"] += env(PROXY_DNS_POLICY)
+            | .dns["proxy-server-nameserver-policy"] =
+                (.dns["proxy-server-nameserver-policy"] // {}) + env(PROXY_DNS_POLICY)' \
             "$CLASH_CONF"
       }
 
       clash_sync() {
-        local quiet=0 want actual sock tmp code rc=0
-        [ "''${1:-}" = --quiet ] && quiet=1
+        local quiet=0 force=0 arg want actual sock tmp code rc=0
+        for arg in "$@"; do
+          case "$arg" in
+            --quiet) quiet=1 ;;
+            --force) force=1 ;;
+            "") ;;
+            *) die "clash-sync: unknown option '$arg'" ;;
+          esac
+        done
         say() { [ "$quiet" = 1 ] || echo "$@"; }
         want=$(clash_desired)
         actual=$(clash_actual)
@@ -641,7 +720,7 @@ let
           say "clash: core not reachable; nothing to do"
           return 0
         fi
-        if [ "$want" = "$actual" ]; then
+        if [ "$force" = 0 ] && [ "$want" = "$actual" ]; then
           say "clash: already $want"
           return 0
         fi
@@ -680,6 +759,7 @@ let
         printf 'wifi link      : %s (%s)\n' "$fdev" "$(link_up "$fdev" && echo up || echo down)"
         echo "intranet dns   : $(clash_get dns)"
         echo "lan domains    : $(clash_domain_count)"
+        echo "lan proxies    : $(clash_proxy_count)"
         echo "desired        : $(clash_desired)"
         echo "actual in core : $(clash_actual)"
       }
@@ -694,7 +774,7 @@ let
         order) ensure_order ;;
         sync) sync_profile ;;
         dhcp) apply_dhcp ;;
-        clash-sync) clash_sync "''${2:-}" ;;
+        clash-sync) shift; clash_sync "$@" ;;
         clash-status) clash_status ;;
         alias-sync) alias_sync "''${2:-}" ;;
         *) apply_profile "$cmd" ;;
